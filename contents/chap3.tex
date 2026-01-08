@@ -1,0 +1,146 @@
+\section{方法设计}
+
+本章详细介绍本项研究中提出的基于多模态大语言模型（MLLM）的智能建筑智能体系统。该系统的核心设计脉络围绕感知-推理-动作的闭环展开，通过多轮交互、精细化的工具调用以及显式的空间状态管理，旨在评测模型在三维空间中的想象力与推理能力。
+
+系统的整体逻辑如下：给定一组代表目标建筑外观的参考图（Reference Images），智能体需要在 Minecraft 的三维体素世界中，通过分步放置方块，逐步还原出该建筑。这一过程要求模型能够实时通过渲染图像（Observation Images）反馈来修正建造偏差，实现闭环控制。在本系统中，我们采用了基于 \code{smolagents} 框架构建的 \code{CodeAgent}，通过执行 Python 代码块来调用各类工具，实现对世界状态的精细操作。
+
+\subsection{系统模型与问题描述}
+
+\subsubsection{环境建模}
+Minecraft 世界被建模为一个三维网格空间 $V \subseteq \mathbb{Z}^3$。每个网格点 $\mathbf{p} = (x, y, z)$ 对应一个方块单元，其状态由方块类型标识符 $ID$ 和属性集 $State$ 定义。
+\begin{equation}
+    v(\mathbf{p}) = (ID, State), \quad ID \in \mathcal{T}, State \in \mathcal{S}
+\end{equation}
+其中 $\mathcal{T}$ 是所有方块类型的集合（如 \code{minecraft:stone}），$\mathcal{S}$ 是特定方块的属性空间（如朝向、材质变体等）。$y$ 轴代表高度（有效范围为 $[-64, 320]$），$x, z$ 轴代表水平平面。
+
+\subsubsection{智能体状态与交互模型}
+我们将建造任务建模为一个离散步长的决策过程。智能体的状态由内部上下文 $C_t$ 和外部世界状态 $S_t$ 共同构成。在每一个时间步 $t$，智能体的决策过程如下：
+\begin{enumerate}
+    \item \textbf{感知阶段}：获取参考图组 $I_{ref}$ 和当前世界的视觉观测 $I_{obs,t}$。
+    \item \textbf{分析阶段}：模型执行内部推理，输出差异分析清单 $Delta_t$。
+    \item \textbf{决策阶段}：基于 $C_t$ 和 $Delta_t$，生成 Python 代码块形式的动作序列 $A_t$。
+    \item \textbf{执行阶段}：执行工具调用，同步更新 $S_{t+1}$ 和 $C_{t+1}$。
+\end{enumerate}
+
+智能体的内部上下文 $C$ 包含以下关键结构：
+\begin{itemize}
+    \item \textbf{工作区 (Work Area)}：一个空间长方体边界 $R_{wa} = [\mathbf{p}_{min}, \mathbf{p}_{max}]$，定义了智能体当前的有效操作与观测范围。
+    \item \textbf{空间锚点 (Key Points)}：一组命名坐标映射 $K = \{(\text{name}_i, \mathbf{p}_i, \text{info}_i)\}$，用于建立视觉特征与物理坐标的强关联。
+    \item \textbf{任务列表 (Todo List)}：一个有序的字符串序列 $L_{todo}$，用于维护长程规划的连贯性。
+\end{itemize}
+
+\subsubsection{空间能力定义与测评逻辑}
+本方法的核心目的是评测模型的三维空间想象与推理能力。在此任务背景下，空间能力可以从以下三个维度进行界定：
+\begin{itemize}
+    \item \textbf{三维体素理解 (3D Voxel Understanding)}：模型能够从非对称、多视角的 2D 参考图中重构出物体的 3D 拓扑结构。这要求模型理解遮挡关系、比例缩放以及几何对称性。
+    \item \textbf{视觉-坐标映射 (Vision-to-Coordinate Mapping)}：这是本方法最具挑战性的部分。模型必须能够将 2D 渲染图中的特定像素特征（如“房顶的左上角”）关联到 3D 空间中的具体数值坐标 $(x, y, z)$，以在准确的位置建造方块。这种能力是模型空间逻辑的核心体现。
+    \item \textbf{渐进式推理 (Progressive Reasoning)}：建造是一个循序渐进的过程。模型必须能意识到当前的渲染图像与目标之间的“差距”，并规划弥补这一差距所需的最小方块操作集合。
+\end{itemize}
+通过将参考图与实时渲染图并置，本实验构建了一个沙盒验证环境：如果模型的空间推理出现偏差，其放置的方块将在下一轮渲染中显现出错位，从而迫使模型进行自我修正或展示其失败模式。这种设计确保了测评结果的客观性。
+
+\begin{algorithm}[H]
+\caption{智能体建造循环流程}
+\begin{algorithmic}[1]
+\STATE 初始化工作区，清除初始环境。
+\WHILE{$t < \text{MaxSteps}$ \AND 任务未完成}
+    \STATE 渲染当前工作区得到视觉观测 $I_{obs,t}$；
+    \STATE 智能体分析 $I_{ref}$ 与 $I_{obs,t}$ 的差异；
+    \STATE 制定本轮建造计划并更新 $TODO\_List$；
+    \STATE 生成批量建造指令 $A_t = \{op_1, op_2, \dots\}$；
+    \STATE 执行工具调用，更新世界状态 $S_{t+1}$；
+    \STATE $t \leftarrow t + 1$；
+\ENDWHILE
+\STATE 执行 4 角度最终渲染，提交评测。
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{工具设计}
+
+为了实现从高层语义指令到底层离散方块操作的映射，本系统设计了一套标准化的工具接口。我们将 Minecraft 世界状态记为 $S$，其中每个点 $\mathbf{p} \in \mathbb{Z}^3$ 的方块信息为 $v(\mathbf{p}) = (ID, State)$。工具的作用可抽象为对 $S$ 的修改函数或查询函数。
+
+\subsubsection{建造类工具}
+在 Minecraft 的原生指令系统中，对世界状态 $S$ 的写入主要依靠 \code{setblock} 和 \code{fill} 两类命令。\\
+
+\code{setblock} 用于在给定世界坐标 $(x, y, z)$ 处放置或替换单一方块，其指令形式为：
+\begin{lstlisting}[language=bash]
+/setblock x y z block_id[block_state]
+\end{lstlisting}
+
+\code{fill} 命令可在给定的空间区域 $[\mathbf{p}_{min}, \mathbf{p}_{max}]$ 内批量放置或替换同一类型的方块：
+\begin{lstlisting}[language=bash]
+/fill x1 y1 z1 x2 y2 z2 block_id[block_state] mode
+\end{lstlisting}
+其中 \code{mode} 为填充模式，可选值为 \code{replace}（默认，替换区域内的所有方块）、\code{keep}（保留区域内的方块，只填充空缺部分）、\code{outline}（只填充区域轮廓）、\code{hollow}（区域内部挖空）。
+
+然而，MC 原生指令的一个显著限制在于：\code{setblock} 每次只能操作单个方块，而 \code{fill} 虽然能处理矩形区域但受限于服务器配置与安全性，不宜频繁大体积调用。同时，它们均无法直接支持针对异质的（不同种类/状态）方块集合进行批量操作。这种低吞吐、高轮询频率的原生接口导致模型每构建一步就需多次与环境交互，从而拉低整体效率。为突破上述瓶颈，我们对原生指令进行了上层封装，实现了\textbf{批量建造工具}。该工具允许智能体在一次调用中提交和执行一系列异构或同质的写入指令，系统会自动分组并高效调度底层命令，从而极大减少交互轮数，提高建造速度与推理能效。
+
+\begin{itemize}
+    \item \textbf{批量建造工具 (build\_tool)}
+    \begin{itemize}
+        \item \textbf{建模}：定义动作集 $A_{build} = \{op_1, op_2, \dots, op_n\}$。每个原子操作 $op_i$ 定义为元组 $(R, ID, State, Mode)$，其中 $R = [\mathbf{p}_{min}, \mathbf{p}_{max}]$ 为目标空间区域。
+        \item \textbf{输入}：操作序列 $A_{build}$。
+        \item \textbf{输出}：执行摘要（包括成功执行的原子操作数量及错误信息）。
+        \item \textbf{功能}：该工具对指定区域 $R$ 执行状态更新：$v(\mathbf{p}) \leftarrow (ID, State), \forall \mathbf{p} \in R$。对于单点放置，令 $\mathbf{p}_{min} = \mathbf{p}_{max}$。该工具支持批量处理，并提供基于状态快照 $S_{snapshot} \subset S$ 的撤销功能。
+    \end{itemize}
+    \item \textbf{撤销工具 (undo\_last\_request)}
+    \begin{itemize}
+        \item \textbf{建模}：定义回滚函数 $f_{undo}: S_{t} \to S_{t-1}$。
+        \item \textbf{输入}：无参数。
+        \item \textbf{输出}：回滚状态反馈（恢复的方块数量）。
+        \item \textbf{功能}：利用 \code{build\_tool} 在执行前缓存的局部状态快照，将受影响区域恢复至上一次调用前的状态。
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{感知类工具}
+感知类工具负责从世界状态 $S$ 中提取信息，分为视觉观测和结构化查询。
+
+\begin{itemize}
+    \item \textbf{多视角渲染工具 (camera\_render\_region)}
+    \begin{itemize}
+        \item \textbf{建模}：定义观测映射 $O_{render}: (R, \theta) \to I$，其中 $\theta \in \{0^\circ, 90^\circ, 180^\circ, 270^\circ\}$ 为离散旋转角度，$I$ 为生成的二维图像。
+        \item \textbf{输入}：感兴趣区域 $R$，旋转参数 $\theta$。
+        \item \textbf{输出}：渲染图像 $I$。
+        \item \textbf{功能}：该工具通过 Blender 渲染管线将三维体素投影为二维像素。限定四个正交旋转角度旨在为模型提供标准的空间参考系，使其能够通过对比多视角投影图来解构建筑的深度信息和遮挡关系。
+    \end{itemize}
+
+    \item \textbf{区域统计工具 (grep\_region)}
+    \begin{itemize}
+        \item \textbf{建模}：定义查询函数 $Q_{grep}: R \to \{(ID_j, Count_j, \mathbf{p}_{j,first})\}$。
+        \item \textbf{输入}：目标区域 $R$。
+        \item \textbf{输出}：该区域内各方块 ID 的统计分布及空间分布信息。
+        \item \textbf{功能}：该工具补充了视觉渲染无法获取的精确数值信息，允许模型验证特定区域内的方块构成。
+    \end{itemize}
+
+    \item \textbf{方块定位工具 (search\_block)}
+    \begin{itemize}
+        \item \textbf{建模}：定义搜索函数 $Q_{search}: (R, ID, State) \to \{\mathbf{p}_1, \dots, \mathbf{p}_m\}$。
+        \item \textbf{输入}：搜索区域 $R$，目标方块特征 $(ID, State)$。
+        \item \textbf{输出}：符合条件的坐标集合。
+        \item \textbf{功能}：该工具用于在三维空间中精确定位特定结构件，解决视觉引导在遮挡环境下的失效问题。
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{上下文与状态管理工具 (manage\_context)}
+该工具负责维护智能体的运行上下文 $C_t$，确保存储的信息在多轮交互中具有持久性。
+
+\begin{itemize}
+    \item \textbf{建模}：定义状态更新映射 $f_{ctx}: (C_t, Action) \to C_{t+1}$。
+    \item \textbf{输入}：管理动作（如设置工作区、设置空间锚点、更新任务列表）。
+    \item \textbf{输出}：更新后的上下文状态摘要。
+    \item \textbf{功能}：
+    \begin{enumerate}
+        \item \textbf{设置工作区 (Set Work Area)}：接收边界坐标 $(\mathbf{p}_{min}, \mathbf{p}_{max})$ 并将其保存至 $C_t$。渲染工具默认使用该区域进行视觉观测。
+        \item \textbf{设置空间锚点 (Add Key Point)}：模型通过该工具在世界中注册关键参考坐标，建立视觉特征与数值坐标的映射。
+        \item \textbf{维护待办列表 (Append Todo)}：将新的任务条目追加至有序序列 $L_{todo}$，确保长程建筑任务的逻辑一致性。
+    \end{enumerate}
+\end{itemize}
+
+\subsection{Benchmark 设计}
+
+为了量化评估不同模型的能力，我们构建了一个基于参考图复刻的 Benchmark。
+\begin{itemize}
+    \item \textbf{任务输入}：每个任务包含 1 到 4 张从不同角度拍摄的目标建筑图片，以及一个目标中心坐标和推荐建造尺寸。
+    \item \textbf{评测流程}：任务结束后，系统自动生成 4 个标准角度（0, 90, 180, 270 度）的最终结果渲染图。
+    \item \textbf{评分机制}：引入一个独立的、具备高级多模态理解能力的“裁判模型”（Judge VLM）。裁判模型会对比参考图与建造结果，从几何结构一致性、材质还原度、细节丰富度三个维度进行综合打分（0-10 分）。
+\end{itemize}
+

@@ -1,0 +1,97 @@
+\documentclass{applemlr}
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+
+\setcounter{tocdepth}{2}
+\setlist[itemize]{leftmargin=*, itemsep=0.4em}
+\setlist[enumerate]{leftmargin=*, itemsep=0.4em}
+\newcolumntype{Y}{>{\centering\arraybackslash}X}
+
+\definecolor{listingbg}{gray}{0.95}
+\definecolor{listingborder}{HTML}{D0D3D4}
+\definecolor{listingcomment}{HTML}{5E8050}
+\definecolor{listingkeyword}{HTML}{007AFF}
+
+\lstdefinestyle{aiproject}{
+  backgroundcolor=\color{listingbg},
+  frame=single,
+  framerule=0.4pt,
+  rulecolor=\color{listingborder},
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{listingkeyword}\bfseries,
+  commentstyle=\color{listingcomment},
+  numbers=left,
+  numberstyle=\scriptsize\color{listingkeyword},
+  stepnumber=1,
+  numbersep=6pt,
+  breaklines=true,
+  columns=fullflexible,
+  captionpos=b,
+  keepspaces=true
+}
+
+
+\usepackage{xcolor}       % 用于颜色定义
+\usepackage[most]{tcolorbox} % 引入 tcolorbox 宏包
+
+\graphicspath{{../figures/}} % 添加图片搜索路径
+
+\newtcbox{\code}{
+  nobeforeafter, % 确保它是一个行内命令
+  colback=black!10, % 背景颜色 (10%的黑色，即浅灰色)
+  colframe=black!60, % 边框颜色 (60%的黑色)
+  boxrule=0.5pt,    % 边框粗细
+  arc=2pt,          % 圆角大小
+  boxsep=0pt,       % 内部文字与边框的间距
+  left=3pt, right=3pt, top=2pt, bottom=2pt, % 分别设置四个方向的间距
+  % raise=1.5pt, % 稍微向上调整盒子位置，让它和文本对齐更好看
+  fontupper=\ttfamily % 盒子内的文字使用打字机字体
+}
+
+
+
+\title{Building your fancy architecture in MineCraft using natural language}
+
+\author{蒙子安}
+\author{黄博}
+\author{孙雨林}
+\affiliation{上海创智学院}
+
+\metadata[课程信息]{Coding with AI}
+\metadata[提交日期]{2025 年 12 月 31 日}
+
+\abstract{
+\color{red} 本项目利用MineCraft提供的建造指令接口，基于现有的AI Agent技术，读取用户的自然语言输入与参考图像，通过让Agent与MineCraft世界进行多轮闭环交互，逐渐在世界中搭建出符合用户自然语言描述的建筑。大大节约了用户进行重复方块建造的时间。
+}
+
+\begin{document}
+
+\maketitle
+
+\tableofcontents
+\newpage
+
+\input{../contents/chap1}
+\input{../contents/chap2}
+\input{../contents/chap3}
+\input{../contents/chap4}
+\input{../contents/chap5}
+% \input{../contents/template}
+
+\addcontentsline{toc}{section}{参考文献}
+\bibliographystyle{ieeetr}
+\bibliography{../contents/ref}
+
+\appendix
+
+\end{document}

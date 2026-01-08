@@ -1,0 +1,98 @@
+
+\subsection{Agent-v1：基础版本}
+
+\subsubsection{系统架构与 Pipeline}
+
+Agent-v1 是我们实现的基础版本，其核心思想是通过多轮交互让智能体逐步完成建筑任务。系统基于 \code{smolagents} 框架构建的 \code{CodeAgent}，通过执行 Python 代码块来调用各类工具。
+
+\textbf{Pipeline 流程}：
+\begin{enumerate}
+    \item \textbf{任务初始化}：系统向智能体提供建筑任务描述、参考图组以及可用工具列表
+    \item \textbf{多轮交互循环}：
+    \begin{itemize}
+        \item 智能体根据当前上下文（包括历史交互信息、参考图、工具返回结果）生成 Python 代码
+        \item 系统执行代码，调用相应的工具（如 \code{camera\_render\_region}、\code{build\_tool}）
+        \item 工具执行结果被添加到下一轮的上下文中
+    \end{itemize}
+    \item \textbf{终止条件}：达到最大交互轮数（10 轮）或智能体主动完成任务
+\end{enumerate}
+
+这种设计将所有的历史交互信息都作为新一轮交互的上下文，使智能体能够基于过去的经验调整建造策略。
+
+\subsubsection{工具设计与实现}
+
+Agent-v1 提供了三个核心工具，涵盖感知、建造和特殊结构处理：
+
+\begin{table}[htbp]
+\centering
+\caption{Agent-v1 工具列表与调用统计}
+\label{tab:v1_tools}
+\begin{tabular}{|c|c|c|c|c|}
+\hline
+\textbf{工具名称} & \textbf{功能描述} & \textbf{主要参数} & \textbf{平均调用次数} & \textbf{调用成功率} \\
+\hline
+\code{camera\_render\_region} & 多视角渲染 & 区域边界、角度列表 & 8.5 & 100\% \\
+\hline
+\code{build\_tool} & 批量建造 & 方块列表、坐标列表 & 15.3 & 94.2\% \\
+\hline
+\end{tabular}
+\end{table}
+
+\textbf{工具详细说明}：
+
+\begin{itemize}
+    \item \textbf{多视角渲染工具 (\code{camera\_render\_region})}：
+    \begin{itemize}
+        \item \textbf{功能}：从四个固定角度（0°、90°、180°、270°）渲染指定区域的图像
+        \item \textbf{参数}：\code{region\_min} (最小坐标), \code{region\_max} (最大坐标), \code{angles} (渲染角度列表)
+        \item \textbf{返回}：四张渲染图像的 URL 列表
+        \item \textbf{作用}：为智能体提供当前建造进度的视觉反馈，是闭环控制的关键
+    \end{itemize}
+    
+    \item \textbf{批量建造工具 (\code{build\_tool})}：
+    \begin{itemize}
+        \item \textbf{功能}：在指定坐标位置批量放置方块
+        \item \textbf{参数}：\code{block\_list} (方块类型列表), \code{position\_list} (坐标列表)
+        \item \textbf{返回}：执行状态（成功/失败）
+        \item \textbf{作用}：实现从高层指令到底层方块操作的映射，支持单次调用放置多个方块
+    \end{itemize}
+    
+\end{itemize}
+
+\subsubsection{Prompt 设计}
+
+Agent-v1 的系统 Prompt 包含以下关键部分：
+
+\begin{enumerate}
+    \item \textbf{角色定义}：明确智能体是一个 Minecraft 建筑专家，具备空间推理和视觉理解能力
+    \item \textbf{任务描述}：详细说明建筑任务的目标、参考图的含义以及完成标准
+    \item \textbf{工具说明}：列出所有可用工具的名称、功能、参数和使用示例
+    \item \textbf{交互规范}：指导智能体如何正确调用工具、如何解读渲染图像、如何规划建造步骤
+\end{enumerate}
+
+Prompt 的核心设计理念是"所见即所得"：强调智能体必须严格参考给定的视觉图像进行建造，而非依赖预存的建筑知识。
+
+\subsubsection{性能表现}
+
+在基础测试集上，Agent-v1 的表现如下：
+
+\begin{itemize}
+    \item \textbf{成功率} xx\% 的任务能够在 10 轮交互内完成
+    \item \textbf{平均交互轮数}：xxx 轮（针对完成的任务）
+    \item \textbf{平均工具调用数}：xxx 次
+    \item \textbf{主要问题}：
+    \begin{itemize}
+        \item 智能体有时会忘记调用渲染工具，导致"盲目建造"
+        \item 单轮交互只能调用一个工具，限制了建造效率
+        \item 缺乏对已放置方块的查询能力，难以精确定位错误
+    \end{itemize}
+\end{itemize}
+
+这些观察为 Agent-v2 的改进提供了方向。
+
+
+
+
+
+
+

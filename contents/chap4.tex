@@ -1,0 +1,134 @@
+\section{实验设置和结果分析}
+
+
+
+% \subsection{exp setup}
+
+% 关键prompt：最大交互轮数、建造位置
+
+% 在这里拉一张大表. 成功率, 交互轮数, 工具调用数.
+
+% 三个模型：豆包、QwenVL、Gemini3比较图
+
+% 多个 agent version 的比较图，建筑过程图
+
+% \subsection{agent-v1}
+
+% 基础版本：
+% pipeline：告知agent建筑任务与可用的交互tool；agent通过多轮交互，调用camera render工具
+% 调用工具$camera\_render\_region$, $build\_tool$, $build\_slope\_tool$进行建造，把所有的历史交互信息都作为新一轮交互的context
+
+% 调用工具表：
+% \begin{table}[htbp]
+% \centering
+% \caption{Agent-v1基础调用工具表}
+% \label{tab:example}
+% \begin{tabular}{|c|c|c|c|c|}
+% \hline
+% \textbf{工具名称} & \textbf{功能} & \textbf{参数} & \textbf{单次建筑平均调用次数} & \textbf{调用成功率} \\
+% \hline
+% 数据1-1 & 数据1-2 & 数据1-3 & 数据1-4 & 数据1-5 \\
+% \hline
+% 数据2-1 & 数据2-2 & 数据2-3 & 数据2-4 & 数据2-5 \\
+% \hline
+% 数据3-1 & 数据3-2 & 数据3-3 & 数据3-4 & 数据3-5 \\
+% \hline
+% 数据4-1 & 数据4-2 & 数据4-3 & 数据4-4 & 数据4-5 \\
+% \hline
+% 数据5-1 & 数据5-2 & 数据5-3 & 数据5-4 & 数据5-5 \\
+% \hline
+% \end{tabular}
+% \end{table}
+
+
+本章详细介绍实验设置、三个版本的智能体实现以及实验结果分析。通过从 Agent-v1 到 Agent-v3 的迭代优化，我们系统性地探索了不同设计对建造性能的影响。
+
+\subsection{实验设置}
+
+\subsubsection{评测基准与任务设计}
+
+为了全面评测智能体的建筑能力，我们构建了一个基于参考图复刻的评测基准。每个评测任务包含以下要素：
+\begin{itemize}
+    \item \textbf{参考图组}：1 到 4 张从不同角度拍摄的目标建筑图片，提供全方位的视觉参考
+    \item \textbf{目标位置}：建筑中心坐标 $(x_0, y_0, z_0)$ 和推荐建造尺寸
+    \item \textbf{初始环境}：清理后的平坦区域，确保智能体从零开始建造
+\end{itemize}
+
+评测任务涵盖多个难度级别，从简单的几何形状（如立方体、金字塔）到复杂的建筑结构（如房屋、城堡），以测试智能体在不同场景下的泛化能力。
+
+\subsubsection{关键参数配置}
+
+实验中的关键参数设置如下：
+
+\begin{table}[htbp]
+\centering
+\caption{实验关键参数配置}
+\label{tab:exp_params}
+\begin{tabular}{|c|c|}
+\hline
+\textbf{参数名称} & \textbf{参数值} \\
+\hline
+最大交互轮数 & 32 \\
+\hline
+建造区域大小 & $32 \times 32 \times 32$ \\
+\hline
+相机渲染角度 & 0°, 90°, 180°, 270° \\
+\hline
+批量建造上限 & 100 方块/次 \\
+\hline
+工具调用超时 & 30 秒 \\
+\hline
+\end{tabular}
+\end{table}
+
+最大交互轮数设置为 32，以确保智能体有足够的时间完成建造任务，同时避免无限循环。建造区域限制在 $32 \times 32 \times 32$ 的立方体内，既保证了足够的空间进行复杂建筑，又控制了计算复杂度。
+
+\subsubsection{评测指标}
+
+我们从多个维度量化评估智能体的性能：
+
+\begin{itemize}
+    \item \textbf{成功率}：在最大交互轮数内完成建筑任务的比例
+    \item \textbf{交互轮数}：完成任务所需的平均交互轮数（越少越好）
+    \item \textbf{工具调用数}：完成任务过程中调用工具的总次数（反映效率）
+    \item \textbf{建造准确度}：通过裁判模型（Judge VLM）评分，范围 0-10 分
+\end{itemize}
+
+\subsubsection{对比模型}
+
+为了验证我们方法的有效性，我们对比了三个主流的多模态大语言模型：
+\begin{itemize}
+    \item \textbf{豆包}：字节跳动推出的多模态大模型，在视觉理解任务上表现优异
+    \item \textbf{Qwen-VL}：阿里云通义千问系列的多模态版本，具备强大的视觉推理能力
+    \item \textbf{Gemini-3}：Google 的最新多模态模型，在复杂推理任务上表现出色
+\end{itemize}
+
+\input{../contents/chap4-1}
+
+\subsection{agent-v2}
+
+改进版本
+每次交互建造之前，无论agent是否主动调用camera tool，都人为调用一次并加到输入的context中
+
+增加了tool批量调用方法，每一轮交互可以不止调用一次tool
+
+
+
+增加了结构化查询的工具 $search\_block$ 和 $grep\_region$
+
+\subsection{agent-v3}
+
+prompt调优（知识注入），改进工具调用：
+我们通过大量建造测试，观察agent的建造过程和工具调用结果，总结出了频繁出现的问题：
+\begin{enumerate}
+    \item 虽然在agent-v2中我们增加了结构化查询工具，但是在实际建造过程中agent却很少主动调用。对于纯粹的四视角视觉渲染图像输入，会存在遮挡现象，并且由于空间视角方块变形问题，细节不是非常清晰，这就导致了agent生成建筑仍然会与参考图片存在gap，在一些细节方块上不对称，并且通过调用$camera\_render$仍然无法发现问题。
+    \item 有一些指令错误经常出现，虽然agent能够正确理解调用错误产生的返回信息，并且在下一轮交互中修复错误，但是re
+\end{enumerate}
+
+改context manage
+
+\subsection{鲁棒性测试}
+
+agent建造的同时，让玩家对建造区域进行干扰，模拟玩家在游玩时不慎在建筑区域内放置、破坏方块，看agent能否及时发现并且修复。
+
+鲁棒性保证了建筑过程可以在后台进行，不影响玩家游玩体验
